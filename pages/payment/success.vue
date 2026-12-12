@@ -179,6 +179,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { usePurchaseSuccess } from '~/composables/usePurchaseSuccess'
+import { useBulkPhotoDownload } from '~/composables/useBulkPhotoDownload'
 import { useCartStore } from '~/stores/cart'
 import { triggerDirectDownload, triggerBlobDownload } from '~/utils/download'
 
@@ -218,11 +219,26 @@ async function fetchPurchaseDetails(refStr) {
   }
 }
 
+const bulkDownload = useBulkPhotoDownload()
+
 async function handleDownloadZip() {
   const photoIds = purchasedPhotos.value.map(p => p.id).filter(Boolean)
   const currentRef = reference.value
 
+  // Phones: save every photo straight to the gallery through the native share sheet
   isDownloadingZip.value = true
+  downloadStatusText.value = 'Preparando tus fotos...'
+  const mobileItems = purchasedPhotos.value.map((p, i) => ({
+    url: p.downloadUrl || null,
+    photoId: p.id ?? null,
+    filename: p.filename || `Moments_Foto_${i + 1}.jpg`
+  }))
+  if (await bulkDownload.tryMobileSave(mobileItems)) {
+    isDownloadingZip.value = false
+    downloadStatusText.value = ''
+    return
+  }
+
   downloadStatusText.value = 'Comprimiendo tus fotos en HD...'
 
   try {

@@ -310,12 +310,26 @@
                 </span>
               </button>
 
-              <!-- Dropdown Menu Panel (Instagram / Facebook Style) -->
+              <!-- Mobile backdrop for the bottom-sheet profile menu -->
+              <transition name="backdrop-fade">
+                <div
+                  v-if="isProfileMenuOpen"
+                  class="sm:hidden fixed inset-0 bg-black/30 z-40"
+                  aria-hidden="true"
+                  @click="closeProfileMenu"
+                ></div>
+              </transition>
+
+              <!-- Dropdown Menu Panel (Instagram / Facebook Style); on mobile it opens as a bottom sheet above the bottom nav -->
               <transition name="dropdown-fade">
                 <div
                   v-if="isProfileMenuOpen"
-                  class="fixed inset-x-3 top-[66px] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2.5 w-auto sm:w-[320px] max-w-[calc(100vw-24px)] bg-white/95 backdrop-blur-xl border border-gray-100 rounded-3xl shadow-2xl shadow-black/15 z-50 overflow-hidden ring-1 ring-black/5"
+                  class="profile-menu-panel fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px)+8px)] max-h-[calc(100dvh-60px-3.75rem-env(safe-area-inset-bottom,0px)-24px)] overflow-y-auto sm:overflow-hidden sm:max-h-none sm:absolute sm:inset-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2.5 w-auto sm:w-[320px] bg-white sm:bg-white/95 backdrop-blur-xl border border-gray-100 rounded-3xl shadow-2xl shadow-black/15 z-50 ring-1 ring-black/5"
                 >
+                  <!-- Grab handle (mobile only) -->
+                  <div class="sm:hidden flex justify-center pt-2.5 -mb-1">
+                    <span class="w-10 h-1 rounded-full bg-gray-300"></span>
+                  </div>
                   <!-- User Header Card -->
                   <div class="p-4 border-b border-gray-100/80 bg-gradient-to-br from-gray-50/80 via-white to-gray-50/40">
                     <div class="flex items-center gap-3">
@@ -653,7 +667,7 @@
         </span>
       </div>
       <!-- User Profile in Bottom Nav -->
-      <div @click="toggleProfileMenu"
+      <div v-if="authStore.isAuthenticated" @click.stop="toggleProfileMenu"
         class="relative w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center cursor-pointer ring-2 transition-all p-0.5"
         :class="authStore.isPro ? 'ring-amber-400' : (isProfileMenuOpen ? 'ring-emerald-500' : 'ring-transparent hover:ring-gray-300')"
         title="Perfil">
@@ -674,6 +688,9 @@
 
     <!-- Cart Drawer Component -->
     <CartDrawer />
+
+    <!-- Mobile bulk "save to gallery" sheet (used by multi-photo downloads) -->
+    <BulkSaveSheet />
 
     <!-- Floating Shopping Cart Trigger (Only visible when items are in cart) -->
     <Transition name="cart-float">
@@ -1144,6 +1161,27 @@ const vClickOutside = {
 .dropdown-fade-leave-to {
   opacity: 0;
   transform: translateY(-8px) scale(0.98);
+}
+
+@media (max-width: 639px) {
+  .dropdown-fade-enter-active,
+  .dropdown-fade-leave-active {
+    transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .dropdown-fade-enter-from,
+  .dropdown-fade-leave-to {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+.backdrop-fade-enter-active,
+.backdrop-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.backdrop-fade-enter-from,
+.backdrop-fade-leave-to {
+  opacity: 0;
 }
 
 .slide-down-enter-active,

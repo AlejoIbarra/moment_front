@@ -371,14 +371,58 @@
             </NuxtLink>
           </div>
 
+          <template v-else>
+          <!-- Selection toolbar (own collection only) -->
+          <div v-if="canSelectPhotos" class="flex items-center justify-between gap-3 -mt-3 mb-3 min-h-[36px]">
+            <template v-if="!isSelecting">
+              <span class="text-xs font-semibold text-gray-400">{{ currentPhotoList.length }} {{ currentPhotoList.length === 1 ? 'foto' : 'fotos' }}</span>
+              <button
+                @click="startSelection"
+                class="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              >
+                <Icon name="lucide:check-square" class="w-4 h-4" />
+                Seleccionar
+              </button>
+            </template>
+            <template v-else>
+              <span class="text-xs font-black text-gray-900">
+                {{ selectedPhotoIds.length }} {{ selectedPhotoIds.length === 1 ? 'seleccionada' : 'seleccionadas' }}
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button
+                  @click="toggleSelectAll"
+                  class="px-3 py-2 rounded-full text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition-all cursor-pointer"
+                >
+                  {{ allSelected ? 'Quitar todas' : 'Todas' }}
+                </button>
+                <button
+                  @click="cancelSelection"
+                  class="px-3.5 py-2 rounded-full bg-gray-900 hover:bg-black text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </template>
+          </div>
+
           <!-- Photos Grid (Instagram-Style with Likes & Comments Count on Hover) -->
-          <div v-else class="grid grid-cols-3 gap-1 sm:gap-4 md:gap-6">
+          <div class="grid grid-cols-3 gap-1 sm:gap-4 md:gap-6" :class="{ 'pb-28': isSelecting }">
             <div
               v-for="(photo, pIndex) in currentPhotoList"
               :key="'photo-' + (photo.id || photo.photoId)"
-              class="relative aspect-square overflow-hidden bg-gray-100 group cursor-pointer rounded-sm sm:rounded-xl border border-gray-200/50"
-              @click="openPhotoDetail(photo)"
+              class="relative aspect-square overflow-hidden bg-gray-100 group cursor-pointer rounded-sm sm:rounded-xl border border-gray-200/50 select-none"
+              :class="{ 'ring-2 ring-emerald-500 ring-offset-1': isSelecting && isPhotoSelected(photo) }"
+              @click="isSelecting ? togglePhotoSelection(photo) : openPhotoDetail(photo)"
             >
+              <!-- Selection check -->
+              <div v-if="isSelecting" class="absolute inset-0 z-30 transition-colors" :class="isPhotoSelected(photo) ? 'bg-white/25' : 'bg-transparent'">
+                <span
+                  class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shadow-sm transition-all"
+                  :class="isPhotoSelected(photo) ? 'bg-emerald-500 border-white text-white scale-105' : 'bg-black/25 border-white/90'"
+                >
+                  <Icon v-if="isPhotoSelected(photo)" name="lucide:check" class="w-3.5 h-3.5" />
+                </span>
+              </div>
               <img
                 :src="photo.watermarkedR2Url || photo.watermarkedUrl || photo.previewUrl || photo.url"
                 :alt="photo.eventTitle || 'Foto'"
@@ -389,7 +433,7 @@
               />
               
               <!-- Hover Stats Overlay (Likes & Comments count) -->
-              <div class="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center space-x-6 text-white z-20">
+              <div v-show="!isSelecting" class="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center space-x-6 text-white z-20">
                 <div class="flex items-center space-x-1.5 font-bold text-sm sm:text-base">
                   <Icon name="lucide:heart" class="h-5 w-5 fill-current text-rose-400" />
                   <span>{{ photo.likesCount || 0 }}</span>
@@ -401,13 +445,39 @@
               </div>
 
               <!-- Photographer / Event Badge on Hover -->
-              <div v-if="photo.photographerUsername" class="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity z-20">
+              <div v-if="photo.photographerUsername" v-show="!isSelecting" class="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity z-20">
                 <span class="bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded-full text-[9px] font-bold text-white">
                   @{{ photo.photographerUsername }}
                 </span>
               </div>
             </div>
           </div>
+          </template>
+
+          <!-- Selection action bar (sits above the mobile bottom nav) -->
+          <Transition name="selection-bar">
+            <div
+              v-if="isSelecting"
+              class="fixed left-3 right-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px)+10px)] md:bottom-6 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-[420px] z-[45] bg-slate-950/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-white/10 p-2 flex items-center gap-2"
+            >
+              <button
+                @click="hideSelectedPhotos"
+                :disabled="!selectedPhotoIds.length || selectionBusy"
+                class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/15 disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <Icon name="lucide:eye-off" class="w-4 h-4" />
+                Ocultar
+              </button>
+              <button
+                @click="downloadSelectedPhotos"
+                :disabled="!selectedPhotoIds.length || selectionBusy"
+                class="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-black bg-[#3ef4a1] text-slate-950 hover:brightness-95 disabled:opacity-40 transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <Icon :name="selectionBusy ? 'lucide:loader-2' : 'lucide:download'" class="w-4 h-4" :class="{ 'animate-spin': selectionBusy }" />
+                Descargar
+              </button>
+            </div>
+          </Transition>
         </div>
 
         <!-- ===== TAB 3: GUARDADOS (SAVED) ===== -->
@@ -715,7 +785,9 @@ import { useAuthStore } from '~/stores/auth'
 import CommentSection from '~/components/CommentSection.vue'
 import SendEventToChatModal from '~/components/chat/SendEventToChatModal.vue'
 import { formatColombiaDate } from '~/utils/date'
-import { triggerDirectDownload } from '~/utils/download'
+import { triggerDirectDownload, triggerBlobDownload, downloadMultiplePhotos } from '~/utils/download'
+import { useBulkPhotoDownload } from '~/composables/useBulkPhotoDownload'
+import { useConfirm } from '~/composables/useConfirm'
 
 // Module-level in-memory cache for profiles across navigation (SWR)
 const profileCache = new Map()
@@ -753,6 +825,7 @@ const currentTab = ref(initialTabParam && ['events', 'photos', 'collection', 'sa
 const selectedPhotoIndex = ref(-1)
 
 function switchTab(tab) {
+  cancelSelection()
   currentTab.value = tab
   router.replace({
     query: {
@@ -1331,6 +1404,140 @@ function openSharePhotoModal() {
   showShareModal.value = true
 }
 
+// --- Photo selection (own collection): hide or download several photos at once ---
+const bulkDownload = useBulkPhotoDownload()
+const { confirm } = useConfirm()
+const isSelecting = ref(false)
+const selectedPhotoIds = ref([])
+const selectionBusy = ref(false)
+
+const canSelectPhotos = computed(() => isOwnProfile.value && currentTab.value === 'collection' && collection.value.length > 0)
+const allSelected = computed(() => currentPhotoList.value.length > 0 && selectedPhotoIds.value.length === currentPhotoList.value.length)
+
+function photoKey(photo) {
+  return photo?.photoId ?? photo?.id
+}
+
+function isPhotoSelected(photo) {
+  return selectedPhotoIds.value.includes(photoKey(photo))
+}
+
+function startSelection() {
+  selectedPhotoIds.value = []
+  isSelecting.value = true
+}
+
+function cancelSelection() {
+  isSelecting.value = false
+  selectedPhotoIds.value = []
+}
+
+function togglePhotoSelection(photo) {
+  const id = photoKey(photo)
+  if (id == null) return
+  const idx = selectedPhotoIds.value.indexOf(id)
+  if (idx > -1) selectedPhotoIds.value.splice(idx, 1)
+  else selectedPhotoIds.value.push(id)
+}
+
+function toggleSelectAll() {
+  selectedPhotoIds.value = allSelected.value ? [] : currentPhotoList.value.map(photoKey).filter(id => id != null)
+}
+
+async function hideSelectedPhotos() {
+  const ids = [...selectedPhotoIds.value]
+  if (!ids.length) return
+  const ok = await confirm({
+    title: ids.length === 1 ? '¿Ocultar esta foto?' : `¿Ocultar ${ids.length} fotos?`,
+    message: 'Dejarán de verse en tu perfil. Puedes restaurarlas cuando quieras desde tu panel, en Fotos Ocultas.',
+    confirmText: 'Ocultar',
+    cancelText: 'Cancelar',
+    icon: 'lucide:eye-off'
+  })
+  if (!ok) return
+
+  selectionBusy.value = true
+  try {
+    const headers = { Authorization: `Bearer ${authStore.token}` }
+    const current = await $fetch(`${config.public.apiBase}/users/settings/hidden-photos`, { headers })
+    const merged = Array.from(new Set([...(Array.isArray(current) ? current : []), ...ids]))
+    await $fetch(`${config.public.apiBase}/users/settings/hidden-photos`, {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: merged
+    })
+    collection.value = collection.value.filter(p => !ids.includes(photoKey(p)))
+    profileCache.delete(String(activeUsername.value).toLowerCase())
+    toast.success('Fotos ocultadas', ids.length === 1 ? 'La foto ya no se ve en tu perfil.' : `${ids.length} fotos ya no se ven en tu perfil.`)
+    cancelSelection()
+  } catch (e) {
+    console.error(e)
+    toast.error('Error', 'No se pudieron ocultar las fotos.')
+  } finally {
+    selectionBusy.value = false
+  }
+}
+
+async function downloadSelectedPhotos() {
+  const ids = [...selectedPhotoIds.value]
+  if (!ids.length) return
+  if (ids.length === 1) {
+    await downloadPhoto(ids[0])
+    cancelSelection()
+    return
+  }
+
+  selectionBusy.value = true
+  try {
+    // Phones: save every photo straight to the gallery (native share sheet)
+    const items = ids.map((id, i) => ({ photoId: id, filename: `Moments_Foto_${i + 1}.jpg` }))
+    if (await bulkDownload.tryMobileSave(items)) {
+      cancelSelection()
+      return
+    }
+
+    // Desktop / fallback: one ZIP file
+    try {
+      const blob = await $fetch(`${config.public.apiBase}/photos/download-zip`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authStore.token}` },
+        body: { photoIds: ids },
+        responseType: 'blob'
+      })
+      if (blob && blob.size > 0 && !String(blob.type || '').includes('json')) {
+        triggerBlobDownload(blob, 'Moments_Fotos.zip')
+        toast.success('Descargando', `${ids.length} fotos en un archivo ZIP.`)
+        cancelSelection()
+        return
+      }
+    } catch (zipErr) {
+      console.warn('ZIP download failed, downloading one by one:', zipErr)
+    }
+
+    // Last resort: one file at a time
+    const headers = { Authorization: `Bearer ${authStore.token}` }
+    const resolved = await Promise.all(ids.map(async (id, i) => {
+      try {
+        const res = await $fetch(`${config.public.apiBase}/photos/${id}/download`, { headers })
+        const url = res?.presignedUrl || res
+        return typeof url === 'string' ? { url, filename: `Moments_Foto_${i + 1}.jpg` } : null
+      } catch {
+        return null
+      }
+    }))
+    const items2 = resolved.filter(Boolean)
+    if (!items2.length) throw new Error('No download URLs')
+    toast.info('Descargando', `Descargando ${items2.length} fotos...`)
+    await downloadMultiplePhotos(items2, 700)
+    cancelSelection()
+  } catch (e) {
+    console.error(e)
+    toast.error('Error', 'No se pudieron descargar las fotos.')
+  } finally {
+    selectionBusy.value = false
+  }
+}
+
 async function downloadPhoto(photoId) {
   try {
     toast.info('Iniciando descarga', 'Preparando archivo original...')
@@ -1360,3 +1567,15 @@ function formatDate(dateString) {
   return formatColombiaDate(dateString)
 }
 </script>
+
+<style scoped>
+.selection-bar-enter-active,
+.selection-bar-leave-active {
+  transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.selection-bar-enter-from,
+.selection-bar-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+</style>

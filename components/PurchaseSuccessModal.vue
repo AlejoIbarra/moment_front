@@ -185,6 +185,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePurchaseSuccess } from '~/composables/usePurchaseSuccess'
+import { useBulkPhotoDownload } from '~/composables/useBulkPhotoDownload'
 import { triggerDirectDownload, triggerBlobDownload } from '~/utils/download'
 import { shareOrDownloadViralStory } from '~/utils/viralStoryCard'
 
@@ -243,6 +244,8 @@ function closeModal() {
   close()
 }
 
+const bulkDownload = useBulkPhotoDownload()
+
 function handleDownloadSingle() {
   const photos = purchaseData.value?.photos || []
   if (photos.length === 1 && photos[0]?.id) {
@@ -260,6 +263,17 @@ function handleDownloadSingle() {
 async function handleDownloadZip() {
   const photos = purchaseData.value?.photos || []
   const photoIds = photos.map(p => p.id).filter(Boolean)
+
+  // Phones: save every photo straight to the gallery through the native share sheet
+  const mobileItems = photoIds.length > 0
+    ? photos.filter(p => p.id).map((p, i) => ({ photoId: p.id, url: p.downloadUrl || null, filename: p.filename || `Moments_Foto_${i + 1}.jpg` }))
+    : (purchaseData.value?.presignedUrls || []).map((url, i) => ({ url, filename: `Moments_Foto_${i + 1}.jpg` }))
+  isDownloadingZip.value = true
+  downloadStatusText.value = 'Preparando tus fotos...'
+  const handledOnMobile = await bulkDownload.tryMobileSave(mobileItems)
+  isDownloadingZip.value = false
+  downloadStatusText.value = ''
+  if (handledOnMobile) return
 
   if (photoIds.length > 0) {
     isDownloadingZip.value = true
