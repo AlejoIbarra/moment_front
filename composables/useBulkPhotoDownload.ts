@@ -94,8 +94,21 @@ export function useBulkPhotoDownload() {
   async function fetchFile(item: BulkPhotoItem, index: number, signal: AbortSignal): Promise<File | null> {
     const url = await resolveUrl(item, signal)
     if (!url) return null
-    const response = await fetch(url, { mode: 'cors', signal })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    // R2 does not send CORS headers: read the bytes through the API's same-origin-safe proxy,
+    // and only try the storage URL directly if the proxy fails.
+    const proxyUrl = `${String(config.public.apiBase).replace(/\/$/, '')}/media/proxy?url=${encodeURIComponent(url)}`
+    let response: Response | null = null
+    try {
+      response = await fetch(proxyUrl, { signal })
+      if (!response.ok) response = null
+    } catch (err) {
+      if (signal.aborted) throw err
+      response = null
+    }
+    if (!response) {
+      response = await fetch(url, { mode: 'cors', signal })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    }
     const blob = await response.blob()
     const type = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg'
     const ext = extensionFor(type)

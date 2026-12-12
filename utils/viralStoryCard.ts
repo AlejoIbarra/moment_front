@@ -1,7 +1,32 @@
 export interface ViralStoryOptions {
+  /** Candidate photo URLs, tried in order. */
   imageUrl?: string
+  imageUrls?: string[]
   eventTitle?: string
   photographerUsername?: string
+  /**
+   * API base (e.g. https://api/...). R2 does not send CORS headers, so when a photo
+   * cannot be drawn directly it is loaded through `${proxyBase}/media/proxy`.
+   */
+  proxyBase?: string
+}
+
+export type ViralStoryResult = 'shared' | 'downloaded' | 'cancelled' | 'no-image' | 'error'
+
+async function loadStoryImage(options: ViralStoryOptions): Promise<HTMLImageElement | null> {
+  const urls = [...(options.imageUrls || []), options.imageUrl]
+    .filter((u): u is string => !!u && typeof u === 'string')
+    .map(u => u.trim().replace(/^"+|"+$/g, ''))
+  const unique = Array.from(new Set(urls))
+  for (const url of unique) {
+    if (url.startsWith('http') && options.proxyBase) {
+      const viaProxy = await loadImageWithCors(`${options.proxyBase.replace(/\/$/, '')}/media/proxy?url=${encodeURIComponent(url)}`)
+      if (viaProxy) return viaProxy
+    }
+    const direct = await loadImageWithCors(url)
+    if (direct) return direct
+  }
+  return null
 }
 
 function drawRoundedRect(
@@ -37,6 +62,10 @@ function loadImageWithCors(url: string): Promise<HTMLImageElement | null> {
  */
 export async function generateViralStoryBlob(options: ViralStoryOptions): Promise<Blob | null> {
   if (!process.client) return null
+
+  // Load the photo first: without it the card is not worth sharing
+  const img = await loadStoryImage(options)
+  if (!img) return null
 
   const W = 1080
   const H = 1920
@@ -94,8 +123,7 @@ export async function generateViralStoryBlob(options: ViralStoryOptions): Promis
   ctx.fill()
   ctx.clip()
 
-  const img = options.imageUrl ? await loadImageWithCors(options.imageUrl) : null
-  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
     // Cover-fit image cleanly inside the rounded frame
     const imgRatio = img.naturalWidth / img.naturalHeight
     const boxRatio = frameW / frameH
@@ -175,10 +203,10 @@ export async function generateViralStoryBlob(options: ViralStoryOptions): Promis
   })
 }
 
-export async function shareOrDownloadViralStory(options: ViralStoryOptions): Promise<'shared' | 'downloaded' | 'error'> {
+export async function shareOrDownloadViralStory(options: ViralStoryOptions): Promise<ViralStoryResult> {
   try {
     const blob = await generateViralStoryBlob(options)
-    if (!blob) return 'error'
+    if (!blob) return 'no-image'
 
     const file = new File([blob], 'Moments-Story.png', { type: 'image/png' })
     const shareText = options.photographerUsername
@@ -205,7 +233,7 @@ export async function shareOrDownloadViralStory(options: ViralStoryOptions): Pro
     setTimeout(() => URL.revokeObjectURL(url), 5000)
     return 'downloaded'
   } catch (err: any) {
-    if (err?.name === 'AbortError') return 'shared'
+    if (err?.name === 'AbortError') return 'cancelled'
     console.error('Error generating viral story card:', err)
     return 'error'
   }

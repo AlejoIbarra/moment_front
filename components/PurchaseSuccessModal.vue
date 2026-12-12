@@ -204,22 +204,27 @@ async function handleShareViralStory() {
   storySharedFeedback.value = ''
   try {
     const firstPhoto = purchaseData.value?.photos?.[0]
-    const imageUrl =
-      firstPhoto?.originalUrl ||
-      firstPhoto?.watermarkedR2Url ||
-      firstPhoto?.watermarkedUrl ||
-      purchaseData.value?.presignedUrls?.[0] ||
-      purchaseData.value?.presignedUrl ||
-      ''
     const res = await shareOrDownloadViralStory({
-      imageUrl,
+      imageUrls: [
+        firstPhoto?.originalUrl,
+        purchaseData.value?.presignedUrls?.[0],
+        purchaseData.value?.presignedUrl,
+        firstPhoto?.watermarkedR2Url,
+        firstPhoto?.watermarkedUrl,
+        firstPhoto?.url
+      ].filter(Boolean),
+      proxyBase: config.public.apiBase,
       eventTitle: purchaseData.value?.eventTitle || purchaseData.value?.title || 'Mi Momento en HD',
       photographerUsername: firstPhoto?.uploaderUsername || purchaseData.value?.photographerUsername || ''
     })
     if (res === 'downloaded') {
       storySharedFeedback.value = '¡Tarjeta Story descargada! Súbela a IG o WhatsApp'
     } else if (res === 'shared') {
-      storySharedFeedback.value = '¡Listo para compartir!'
+      storySharedFeedback.value = '¡Tarjeta compartida!'
+    } else if (res === 'no-image') {
+      storySharedFeedback.value = 'No pudimos cargar tu foto. Intenta de nuevo.'
+    } else if (res === 'error') {
+      storySharedFeedback.value = 'No se pudo crear la tarjeta. Intenta de nuevo.'
     }
   } finally {
     sharingStory.value = false
@@ -245,6 +250,7 @@ function closeModal() {
 }
 
 const bulkDownload = useBulkPhotoDownload()
+const config = useRuntimeConfig()
 
 function handleDownloadSingle() {
   const photos = purchaseData.value?.photos || []
