@@ -25,16 +25,6 @@
                   </div>
                 </div>
                 <div class="ml-3 flex h-7 items-center gap-2">
-                  <button
-                    v-if="cartStore.items.length > 0"
-                    @click="handleClearCart"
-                    type="button"
-                    class="text-xs text-red-600 hover:text-red-700 hover:bg-red-50 font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer border border-red-200"
-                    title="Vaciar todo el carrito"
-                  >
-                    <Icon name="lucide:trash-2" class="w-3.5 h-3.5" />
-                    <span>{{ $t('cart.clear_cart') || 'Vaciar Carrito' }}</span>
-                  </button>
                   <button @click="cartStore.showCart = false" type="button" class="relative -m-2 p-2 text-gray-400 hover:text-gray-500 cursor-pointer">
                     <span class="sr-only">Close panel</span>
                     <Icon name="lucide:x" class="h-6 w-6" />
@@ -164,6 +154,17 @@
                   class="flex w-full items-center justify-center rounded-xl bg-[#3ef4a1] px-6 py-3 text-sm font-bold text-slate-900 shadow-lg hover:bg-[#3ef4a1]/90 transition-colors disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {{ cartStore.loading ? 'Procesando...' : (cartStore.total === 0 ? 'Obtener Fotos con Cupón ($0 COP)' : `Pagar $${cartStore.total.toLocaleString('es-CO')} COP`) }}
+                </button>
+
+                <!-- Clear cart: full-width secondary button -->
+                <button
+                  @click="handleClearCart"
+                  type="button"
+                  :disabled="cartStore.loading"
+                  class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-6 py-3 text-sm font-bold text-red-600 hover:bg-red-50 hover:border-red-300 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Icon name="lucide:trash-2" class="w-4 h-4" />
+                  {{ $t('cart.clear_cart') || 'Vaciar Carrito' }}
                 </button>
               </div>
             </div>
