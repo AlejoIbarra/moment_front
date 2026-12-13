@@ -1148,6 +1148,31 @@
                       <p class="text-[10px] text-gray-400 mt-1 font-mono">
                         {{ cart.id }} • {{ cart.paymentMethod }}
                       </p>
+                      <!-- Mercado Pago failure reason (auto-loaded for failed checkouts) -->
+                      <div v-if="cart.externalReference && cart.sourceType !== 'IN_CART'" class="mt-1 max-w-[260px] whitespace-normal">
+                        <p v-if="mpAttemptsByRef[cart.externalReference]?.loading" class="text-[10px] text-gray-400 italic">Consultando Mercado Pago...</p>
+                        <template v-else-if="mpAttemptsByRef[cart.externalReference]?.data">
+                          <p
+                            class="text-[10px] font-bold leading-snug"
+                            :class="mpAttemptsByRef[cart.externalReference].data.paidButNotDelivered ? 'text-red-700' : (mpAttemptsByRef[cart.externalReference].data.attemptCount ? 'text-red-600' : 'text-gray-500')"
+                          >
+                            <template v-if="mpAttemptsByRef[cart.externalReference].data.attempts?.[0]">
+                              {{ mpAttemptsByRef[cart.externalReference].data.attempts[0].paymentMethodLabel }} ·
+                              <span class="font-mono">{{ mpAttemptsByRef[cart.externalReference].data.attempts[0].status }}/{{ mpAttemptsByRef[cart.externalReference].data.attempts[0].statusDetail }}</span>
+                              <span v-if="mpAttemptsByRef[cart.externalReference].data.attemptCount > 1"> ({{ mpAttemptsByRef[cart.externalReference].data.attemptCount }} intentos)</span>
+                            </template>
+                            <template v-else>Sin intento de pago en MP</template>
+                          </p>
+                          <p class="text-[10px] text-gray-500 leading-snug line-clamp-2" :title="mpAttemptsByRef[cart.externalReference].data.summary">
+                            {{ mpAttemptsByRef[cart.externalReference].data.summary }}
+                          </p>
+                        </template>
+                        <button
+                          v-else
+                          @click="loadMpAttempts(cart.externalReference)"
+                          class="text-[10px] font-bold text-sky-700 hover:underline"
+                        >Ver motivo en Mercado Pago</button>
+                      </div>
                     </div>
                   </td>
 
@@ -3270,6 +3295,75 @@
 
             </div>
 
+            <!-- Mercado Pago payment attempts (full detail) -->
+            <div v-if="selectedAbandonedCart.externalReference && selectedAbandonedCart.sourceType !== 'IN_CART'" class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+                  <Icon name="lucide:credit-card" class="w-4 h-4 text-sky-500" />
+                  <span>Intentos de pago en Mercado Pago</span>
+                </h4>
+                <button
+                  @click="loadMpAttempts(selectedAbandonedCart.externalReference, true)"
+                  :disabled="mpAttemptsByRef[selectedAbandonedCart.externalReference]?.loading"
+                  class="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline disabled:opacity-50"
+                >
+                  <Icon name="lucide:refresh-cw" class="w-3 h-3" :class="mpAttemptsByRef[selectedAbandonedCart.externalReference]?.loading ? 'animate-spin' : ''" />
+                  Actualizar
+                </button>
+              </div>
+
+              <p v-if="mpAttemptsByRef[selectedAbandonedCart.externalReference]?.loading" class="text-xs text-gray-400">Consultando Mercado Pago...</p>
+              <p v-else-if="mpAttemptsByRef[selectedAbandonedCart.externalReference]?.error" class="text-xs text-red-600">
+                {{ mpAttemptsByRef[selectedAbandonedCart.externalReference].error }}
+              </p>
+              <template v-else-if="mpAttemptsByRef[selectedAbandonedCart.externalReference]?.data">
+                <div
+                  class="rounded-xl border p-3 text-xs font-semibold"
+                  :class="mpAttemptsByRef[selectedAbandonedCart.externalReference].data.paidButNotDelivered
+                    ? 'bg-red-100 border-red-300 text-red-800'
+                    : (mpAttemptsByRef[selectedAbandonedCart.externalReference].data.hasApproved ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800')"
+                >
+                  {{ mpAttemptsByRef[selectedAbandonedCart.externalReference].data.summary }}
+                  <span class="block mt-1 font-normal text-[11px] opacity-80">
+                    Estado en Moments: <b>{{ mpAttemptsByRef[selectedAbandonedCart.externalReference].data.orderStatus || '—' }}</b> ·
+                    {{ mpAttemptsByRef[selectedAbandonedCart.externalReference].data.attemptCount }} intento(s) en Mercado Pago
+                  </span>
+                </div>
+
+                <div
+                  v-for="att in mpAttemptsByRef[selectedAbandonedCart.externalReference].data.attempts"
+                  :key="att.paymentId"
+                  class="rounded-xl border border-gray-200 bg-white p-3 text-xs space-y-2"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="px-2 py-0.5 rounded-full font-extrabold text-[10px] uppercase border"
+                        :class="att.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (att.status === 'pending' || att.status === 'in_process' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-red-50 text-red-700 border-red-200')"
+                      >{{ att.status }}</span>
+                      <span class="font-mono text-gray-700">{{ att.statusDetail }}</span>
+                    </div>
+                    <span class="font-black text-gray-900">${{ formatCurrency(att.amount) }} {{ att.currency }}</span>
+                  </div>
+                  <p class="text-gray-700 leading-snug">{{ att.explanation }}</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-gray-500">
+                    <div><span class="text-gray-400">Medio de pago:</span> <b class="text-gray-700">{{ att.paymentMethodLabel }}</b></div>
+                    <div><span class="text-gray-400">ID pago MP:</span> <span class="font-mono text-gray-700 select-all">{{ att.paymentId }}</span></div>
+                    <div><span class="text-gray-400">Fecha intento:</span> {{ att.dateCreated ? formatDate(att.dateCreated) : '—' }}</div>
+                    <div><span class="text-gray-400">Última actualización:</span> {{ att.dateLastUpdated ? formatDate(att.dateLastUpdated) : '—' }}</div>
+                    <div v-if="att.dateApproved"><span class="text-gray-400">Aprobado:</span> {{ formatDate(att.dateApproved) }}</div>
+                    <div v-if="att.bank"><span class="text-gray-400">Banco (PSE):</span> {{ att.bank }}</div>
+                    <div v-if="att.cardLastFour"><span class="text-gray-400">Tarjeta:</span> •••• {{ att.cardLastFour }}</div>
+                    <div v-if="att.installments && att.installments > 1"><span class="text-gray-400">Cuotas:</span> {{ att.installments }}</div>
+                    <div v-if="att.payerEmail"><span class="text-gray-400">Email pagador:</span> {{ att.payerEmail }}</div>
+                    <div v-if="att.payerDocNumber"><span class="text-gray-400">Documento:</span> {{ att.payerDocType }} {{ att.payerDocNumber }}</div>
+                    <div><span class="text-gray-400">Cuenta MP:</span> {{ att.account === 'PLATAFORMA' ? 'Moments (plataforma)' : 'Fotógrafo (split)' }}</div>
+                    <div v-if="att.liveMode === false"><span class="text-orange-600 font-bold">Pago de PRUEBA (sandbox)</span></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+
             <!-- Photos & Packages Gallery -->
             <div class="space-y-3">
               <div class="flex items-center justify-between">
@@ -4100,6 +4194,7 @@ async function loadAbandonedCarts() {
     const data = await $api('/admin/abandoned-carts')
     abandonedCarts.value = Array.isArray(data) ? data : []
     abandonedCartsPage.value = 1
+    prefetchFailedMpReasons()
   } catch (err) {
     console.error('Error loading abandoned carts:', err)
   } finally {
@@ -4107,9 +4202,38 @@ async function loadAbandonedCarts() {
   }
 }
 
+// Mercado Pago attempts per external reference: { loading, data, error }
+const mpAttemptsByRef = ref({})
+
+async function loadMpAttempts(reference, force = false) {
+  if (!reference) return
+  const current = mpAttemptsByRef.value[reference]
+  if (current?.loading || (current?.data && !force)) return
+  mpAttemptsByRef.value = { ...mpAttemptsByRef.value, [reference]: { loading: true } }
+  try {
+    const data = await $api('/admin/mercadopago/attempts', { params: { reference } })
+    mpAttemptsByRef.value = { ...mpAttemptsByRef.value, [reference]: { loading: false, data } }
+  } catch (err) {
+    console.error('Error loading Mercado Pago attempts:', err)
+    mpAttemptsByRef.value = { ...mpAttemptsByRef.value, [reference]: { loading: false, error: 'No se pudo consultar Mercado Pago. Intenta de nuevo.' } }
+  }
+}
+
+// Auto-load the Mercado Pago reason for failed checkouts (a few at a time)
+async function prefetchFailedMpReasons() {
+  const refs = abandonedCarts.value
+    .filter(c => c.sourceType === 'CHECKOUT_FAILED' && c.externalReference)
+    .slice(0, 40)
+    .map(c => c.externalReference)
+  const queue = [...refs]
+  const worker = async () => { while (queue.length) await loadMpAttempts(queue.shift()) }
+  await Promise.all([worker(), worker(), worker(), worker()])
+}
+
 function openAbandonedDetailModal(cart) {
   selectedAbandonedCart.value = cart
   showAbandonedDetailModal.value = true
+  if (cart?.externalReference && cart.sourceType !== 'IN_CART') loadMpAttempts(cart.externalReference)
 }
 
 function openAbandonedReminderModal(cart) {
@@ -4313,7 +4437,10 @@ async function loadData() {
     if (earningsRes.status === 'fulfilled') platformEarnings.value = earningsRes.value || {}
     if (auditRes.status === 'fulfilled') auditLogs.value = Array.isArray(auditRes.value) ? auditRes.value : []
     if (globalFeeRes.status === 'fulfilled') globalFeeValue.value = Number(globalFeeRes.value?.globalFee || 15.00)
-    if (abandonedRes.status === 'fulfilled') abandonedCarts.value = Array.isArray(abandonedRes.value) ? abandonedRes.value : []
+    if (abandonedRes.status === 'fulfilled') {
+      abandonedCarts.value = Array.isArray(abandonedRes.value) ? abandonedRes.value : []
+      prefetchFailedMpReasons()
+    }
     
     // Also preload purchases traceability, pending reports, and live activity monitor after auth init
     loadPurchasesTraceability()
